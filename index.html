@@ -334,6 +334,12 @@ table.plain th{color:var(--muted);font-weight:600}
 }
 
 
+/* v6: report */
+.g-rep{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}
+.rep-text{white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.75;margin:0;font-family:var(--font)}
+.rep-text b{font-weight:600}
+.rep-wait{color:var(--muted)}
+@media (max-width:900px){.g-rep{grid-template-columns:1fr}}
 /* v6: day strip + glucose flags */
 .g-hero{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}
 .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:2px 0 12px}
@@ -382,6 +388,22 @@ table.plain th{color:var(--muted);font-weight:600}
       </div>
     </section>
 
+    <section class="page" id="pg-report">
+      <div class="head">
+        <div><h1>รายงานประจำวัน</h1><p>ฟอร์แมตคงที่ทุกวัน สร้างจากข้อมูลที่บันทึกไว้ ไม่ใช้ AI</p></div>
+        <div class="daynav">
+          <button class="iconbtn" onclick="shiftDay(-1)" aria-label="วันก่อนหน้า">‹</button>
+          <input type="date" id="repPick" onchange="setDay(this.value)" aria-label="เลือกวัน">
+          <button class="iconbtn" onclick="shiftDay(1)" aria-label="วันถัดไป">›</button>
+          <button class="btn ghost sm" onclick="setDay(todayISO())">วันนี้</button>
+        </div>
+      </div>
+      <div class="grid g-rep">
+        <div class="panel"><div class="phead"><h2>รายงาน</h2><div class="row-end"><button class="btn primary sm" onclick="copyReport()">คัดลอก</button><button class="btn ghost sm" id="repShare" onclick="shareReport()">แชร์</button></div></div><div id="repBody"></div></div>
+        <div class="panel"><div class="phead"><h2>ค่าตอนตื่นย้อนหลัง 7 วัน</h2></div><div id="repTable"></div></div>
+      </div>
+    </section>
+
     <section class="page" id="pg-trend">
       <div class="head"><div><h1>แนวโน้ม</h1><p>ภาพรวมน้ำหนัก น้ำตาล และอาหาร ย้อนหลัง</p></div><button class="btn ghost" onclick="openFlow('trend')">วิเคราะห์แนวโน้มด้วย AI</button></div>
       <div id="trendBanners"></div>
@@ -423,6 +445,13 @@ table.plain th{color:var(--muted);font-weight:600}
             <div class="field"><label for="pLow">เตือนน้ำตาลต่ำเมื่อน้อยกว่า</label><input id="pLow" type="number" inputmode="numeric"></div>
           </div>
           <p class="hint">ค่าเริ่มต้นเป็นช่วงที่ใช้กันทั่วไปสำหรับผู้ที่ดูแลระดับน้ำตาล ปรับได้ตามคำแนะนำของแพทย์</p>
+        </div>
+        <div class="panel">
+          <div class="phead"><h2>ฉุกเฉินและคลินิก</h2><span class="sub">แสดงท้ายรายงานประจำวัน</span></div>
+          <div class="form2">
+            <div class="field"><label for="pClinic">เบอร์คลินิก/ทีมรักษา</label><input id="pClinic" type="tel" inputmode="tel"></div>
+            <div class="field full"><label for="pEmerg">ข้อความอาการที่ต้องไปห้องฉุกเฉินทันที</label><textarea id="pEmerg"></textarea></div>
+          </div>
         </div>
         <div class="panel">
           <div class="phead"><h2>เป้าหมายอื่น</h2></div>
@@ -515,6 +544,7 @@ const TYPES={glucose:['น้ำตาล','var(--high)'],weight:['น้ำห�
 const STATUS_LABEL={in:'ในเกณฑ์',high:'สูงกว่าเป้า',below:'ต่ำกว่าเป้า',low:'ต่ำ ควรระวัง'};
 const NUTS=[['kcal','พลังงาน','kcal'],['carb_g','คาร์บ','g'],['sugar_g','น้ำตาล','g'],['protein_g','โปรตีน','g'],['fat_g','ไขมัน','g'],['fiber_g','ใยอาหาร','g'],['sodium_mg','โซเดียม','mg'],['glycemic_load','GL','']];
 const DEF_PRESETS=['นั่งทำงานทั้งวัน','ยืน/เดินทำงานบ่อย','ประชุมทั้งวัน','ทำ OT/เลิกงานดึก','ขับรถ/เดินทางไกล','วันหยุดอยู่บ้าน','ออกไปข้างนอก/เดินเยอะ','นอนดึก'];
+const DEF_EMERG='อาเจียนซ้ำ หายใจเร็วและลึก ซึม/สับสน หรือคีโตนในเลือด ≥ 3.0 ให้ไปห้องฉุกเฉินทันที โทร 1669';
 const AI_SERVICES={claude:['Claude','https://claude.ai/new'],chatgpt:['ChatGPT','https://chatgpt.com/'],gemini:['Gemini','https://gemini.google.com/app'],custom:['กำหนดเอง','']};
 const LEVEL={sedentary:'นั่งเป็นส่วนใหญ่',light:'เบา',moderate:'ปานกลาง',active:'แอคทีฟ'};
 const CONF_TH={low:'ต่ำ',medium:'กลาง',high:'สูง'};
@@ -528,9 +558,10 @@ const FOCUS_TEXT={
   custom:'ตอบคำถามของผู้ใช้ด้านล่างเป็นหลัก โดยยังรายงานสถานะน้ำตาลและน้ำหนักตาม schema'};
 const ICONS={
  today:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>',
+ report:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>',
  trend:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
  settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>'};
-const PAGES=[['today','วันนี้'],['trend','แนวโน้ม'],['settings','ตั้งค่า']];
+const PAGES=[['today','วันนี้'],['report','รายงาน'],['trend','แนวโน้ม'],['settings','ตั้งค่า']];
 
 /* =================== utils =================== */
 const $=id=>document.getElementById(id);
@@ -720,7 +751,7 @@ function P(){
   const t={};Object.keys(DEF_TARGETS).forEach(k=>{const v=(p.glucoseTargets||{})[k];t[k]=Array.isArray(v)&&v.length===2?v:DEF_TARGETS[k]});
   return{name:p.name||'',start:p.start||'',height:p.height??170,baseWeight:p.baseWeight??99,targetWeight:p.targetWeight??null,pace:p.pace??null,
     exerciseGoal:p.exerciseGoal||150,sleepGoal:p.sleepGoal||7,waterGoal:p.waterGoal||2000,context:p.context||'',glucoseTargets:t,lowAlert:p.lowAlert||70,
-    age:p.age??41,sex:p.sex||'male',kcalTarget:p.kcalTarget??null,carbTarget:p.carbTarget??null,sugarTarget:p.sugarTarget??null,proteinTarget:p.proteinTarget??null,aiService:p.aiService||'claude',aiUrl:p.aiUrl||''};
+    age:p.age??41,sex:p.sex||'male',kcalTarget:p.kcalTarget??null,carbTarget:p.carbTarget??null,sugarTarget:p.sugarTarget??null,proteinTarget:p.proteinTarget??null,aiService:p.aiService||'claude',aiUrl:p.aiUrl||'',clinicPhone:p.clinicPhone||'',emergencyText:p.emergencyText||DEF_EMERG};
 }
 
 /* =================== derived data =================== */
@@ -814,9 +845,9 @@ function show(id){
   document.querySelectorAll('[data-p]').forEach(x=>x.classList.toggle('active',x.dataset.p===id));
   render();window.scrollTo(0,0);
 }
-function render(){({today:renderToday,trend:renderTrend,settings:renderSettings})[current]();refreshBadge()}
+function render(){({today:renderToday,report:renderReport,trend:renderTrend,settings:renderSettings})[current]();refreshBadge()}
 function refreshBadge(){$('recBadge').hidden=!flows.smart}
-function setDay(d){if(!d)return;dayView=d>todayISO()?todayISO():d;if(current!=='today')show('today');else renderToday()}
+function setDay(d){if(!d)return;dayView=d>todayISO()?todayISO():d;if(current!=='today'&&current!=='report')show('today');else render()}
 function shiftDay(n){setDay(addDays(dayView,n))}
 
 /* =================== record model (one validator for every entry path) =================== */
@@ -1806,6 +1837,113 @@ function loadReportSeed(){
   dayView='2026-12-01'<=todayISO()?'2026-12-01':todayISO();show('today');say(`เพิ่ม ${list.length} รายการ`);glucoseAlert(list.filter(r=>r.date==='2026-12-01'));
 }
 
+/* ช่วงเวลาของวัน (ใช้ทั้งหน้า Today และรายงาน) */
+const SLOTS=[['wake','ตื่นนอน'],['mid','ก่อนเที่ยง'],['pm','15:00'],['dinner','ก่อนอาหารเย็น'],['after','หลังอาหาร'],['bed','ก่อนนอน']];
+const slotOf=x=>{const h=x.time?mins(x.time)/60:null;if(x.ctx==='bedtime')return 'bed';if(h==null)return x.ctx==='fasting'?'wake':x.ctx==='after_meal'?'after':'mid';
+  if(x.ctx==='fasting'&&h<11)return 'wake';if(x.ctx==='after_meal'&&h>=17)return 'after';
+  return h<9?'wake':h<13?'mid':h<16.5?'pm':h<19.5?'dinner':h<22?'after':'bed'};
+
+
+/* =================== Daily Report (rule-based, ฟอร์แมตคงที่) =================== */
+function median(a){if(!a.length)return null;const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2}
+function trueWake(d){const v=readings(d,d).filter(x=>slotOf(x)==='wake'&&x.ctx==='fasting'&&!x.afterEx).map(x=>x.value);return v.length?Math.round(median(v)):null}
+function slotLine(d,isNow){
+  const G=readings(d,d,true);
+  return SLOTS.map(([k,lab])=>{
+    const xs=G.filter(x=>slotOf(x)===k);
+    if(!xs.length)return `${lab} ${isNow?'รอผล':'ไม่ได้วัด'}`;
+    const fmt=x=>`${x.value}${x.outlier?' (คลาดเคลื่อน)':''}${x.ketWarn?' (เครื่องเตือนคีโตน)':''}`;
+    if(k==='wake'&&!xs.some(x=>!x.outlier&&!x.afterEx)){const ex=xs.filter(x=>x.afterEx);return `${lab} ไม่ได้วัดก่อนออกกำลัง`+(ex.length?` [หลังออกกำลัง ${ex.map(fmt).join(', ')}]`:` [${xs.map(fmt).join(', ')}]`)}
+    return `${lab} ${xs.map(x=>fmt(x)+(x.afterEx?' (หลังออกกำลัง)':'')).join(', ')}`;
+  }).join(' | ');
+}
+function mealDelta(m){
+  if(!m.time)return null;const st=mins(m.time),R=readings(m.date,m.date).filter(x=>x.time);
+  let b=R.filter(x=>mins(x.time)<=st&&st-mins(x.time)<=60).pop();
+  if(!b)b=R.filter(x=>x.meal===m.meal&&x.ctx==='before_meal'&&mins(x.time)<=st).pop();
+  const af=R.filter(x=>mins(x.time)>=st+90&&mins(x.time)<=st+150).map(x=>x.value);
+  if(!b||!af.length)return null;
+  const a=Math.round(median(af));return{before:b.value,after:a,delta:a-b.value};
+}
+function exLine(d){const x=sorted(logsIn(d,d,'exercise'));return x.length?x.map(e=>`${e.activity}${e.minutes?' '+e.minutes+' นาที':''}${e.intensity?' ('+INTENSITY[e.intensity]+')':''}${e.time?' เวลา '+e.time:''}`).join('; '):null}
+function wtLine(d){const w=sorted(logsIn(d,d,'weight')).filter(x=>x.kg!=null).pop();return w?w.kg+' kg':null}
+function trendLine(d){
+  const pts=[];for(let i=6;i>=0;i--){const dd=addDays(d,-i),v=trueWake(dd);if(v!=null)pts.push([6-i,v])}
+  if(pts.length<3)return `ยังน้อยเกินสรุป (มีค่าตอนตื่นจริง ${pts.length} วันจาก 7 วัน)`;
+  const mx=avg(pts.map(q=>q[0])),my=avg(pts.map(q=>q[1])),nu=pts.reduce((s,q)=>s+(q[0]-mx)*(q[1]-my),0),de=pts.reduce((s,q)=>s+(q[0]-mx)**2,0),sl=de?nu/de:0;
+  return `ค่าตอนตื่นจริงเฉลี่ย ${Math.round(my)} mg/dL (${pts.length} วัน) ${Math.abs(sl)<1?'ทรงตัว':sl>0?'เพิ่มขึ้น':'ลดลง'} ${sl>=0?'+':''}${sl.toFixed(1)} mg/dL ต่อวัน`;
+}
+function noteTexts(s,e){return db.logs.filter(l=>l.date>=s&&l.date<=e&&(l.type==='note'||l.type==='meal')).map(l=>({date:l.date,text:l.text||''})).concat(Object.entries(db.days).filter(([k])=>k>=s&&k<=e).map(([k,v])=>({date:k,text:v.notes||''})))}
+function buildReport(d){
+  const isT=d===todayISO(),y=addDays(d,-1),p=P(),W=(v,e)=>v==null?e:v;
+  const gy=readings(y,y,true),G=readings(d,d),obs=[],fac=[],todo=[];
+  // ข้อสังเกต (rule-based ไม่ใช่คำวินิจฉัย)
+  const hi=G.filter(x=>x.value>=250),lo=G.filter(x=>x.value<p.lowAlert);
+  if(lo.length)obs.push(`ค่า ${lo.map(x=>x.value).join(', ')} ต่ำกว่า ${p.lowAlert}: ทำตามแผนรับมือภาวะน้ำตาลต่ำที่ได้รับจากแพทย์`);
+  if(hi.length)obs.push(`ค่า ${hi.map(x=>x.value+(x.afterEx?' (หลังออกกำลัง)':'')).join(', ')} สูงเกิน 250: แนะนำตรวจคีโตนถ้ามีชุดตรวจ และงดออกกำลังหนักถ้าพบคีโตน`);
+  const wd=trueWake(d),wy=trueWake(y);
+  if(wd==null&&readings(d,d).some(x=>slotOf(x)==='wake'&&x.afterEx))obs.push('ค่าตอนตื่นวันนี้วัดหลังออกกำลัง จึงเทียบกับค่าตอนตื่นวันก่อนตรง ๆ ไม่ได้');
+  if(wd!=null&&wy!=null&&wd>=200&&wy>=200)obs.push('ค่าเช้าสูงซ้ำ (≥200 สองวันติดกัน) ควรติดต่อคลินิกเพื่อทบทวนแผน');
+  if([...G,...gy].some(x=>x.ketWarn))obs.push('เครื่องวัดขึ้นเตือนคีโตน แต่ยังไม่มีผลตรวจคีโตนจริงในแอป');
+  const outs=[...gy,...readings(d,d,true)].filter(x=>x.outlier);
+  if(outs.length)obs.push(`ค่า ${outs.map(x=>x.value).join(', ')} ถูกทำเครื่องหมายคลาดเคลื่อน ไม่นำไปคำนวณ (ล้างมือและเช็ดให้แห้งก่อนวัด และวัดซ้ำถ้าค่าดูผิดปกติ)`);
+  // ปัจจัย
+  const sl=(db.days[d]||{}).sleep;
+  if(sl!=null&&sl<6)fac.push(`นอน ${sl} ชม. คืนก่อน (นอนน้อยอาจทำให้ค่าเช้าสูงขึ้น)`);
+  const alc=/เบียร์|แอลกอฮอล์|เหล้า|ไวน์|วิสกี้/,slp=/นอนน้อย|นอนดึก/;
+  const nt=noteTexts(addDays(d,-5),d);
+  const a=nt.filter(x=>alc.test(x.text)),sn=nt.filter(x=>slp.test(x.text));
+  if(a.some(x=>x.date>=addDays(d,-3)))obs.push('มีแอลกอฮอล์ในช่วง 3 วันก่อน');
+  [...new Set(a.map(x=>x.date))].forEach(dt=>fac.push(`แอลกอฮอล์ (${fmtDate(dt)})`));
+  [...new Set(sn.map(x=>x.date))].forEach(dt=>fac.push(`นอนน้อย/นอนดึก (${fmtDate(dt)})`));
+  const ex=exLine(d);if(ex)fac.push('ออกกำลังวันนี้: '+ex);
+  const meds=nt.filter(x=>x.date>=y&&/^ยา/.test(x.text.trim())).map(x=>x.text.trim());
+  if(meds.length)fac.push(...meds);
+  // อาการ
+  const sym=nt.filter(x=>x.date>=y&&/^อาการ/.test(x.text.trim()));
+  const symTxt=sym.length?sym.map(x=>(x.date===d?'วันนี้ ':'เมื่อวาน ')+x.text.trim().replace(/^อาการ:?\s*/,'')).join('; '):'ยังไม่ได้แจ้งของวันนี้';
+  // วันนี้ควรทำ
+  if(wd==null)todo.push('วัดค่าตอนตื่นก่อนออกกำลังและก่อนกินพรุ่งนี้ เพื่อเทียบกับวันก่อนได้');
+  if(hi.length)todo.push('ตรวจคีโตนถ้ามีชุดตรวจ และติดต่อคลินิกวันนี้');
+  else if(wd!=null&&wy!=null&&wd>=200&&wy>=200)todo.push('ติดต่อคลินิกเพื่อทบทวนแผน');
+  if(outs.length)todo.push('ล้างมือ เช็ดให้แห้ง ก่อนวัดทุกครั้ง');
+  const empty=SLOTS.filter(([k])=>!readings(d,d,true).some(x=>slotOf(x)===k)).map(x=>x[1]);
+  if(isT&&empty.length)todo.push('วัดน้ำตาลช่วงที่ยังรอผล: '+empty.join(', '));
+  todo.push('บันทึกอาหาร เวลาเริ่มกิน และออกกำลังกายให้ครบ');
+  // มื้อเมื่อวาน
+  const meals=sorted(logsIn(y,y,'meal')).map(m=>{const dl=mealDelta(m);return `${MEAL[m.meal]||'มื้อ'} / ${m.text} / ${dl?`${dl.delta>=0?'+':''}${dl.delta} (${dl.before} → ${dl.after})`:'ข้อมูลไม่พอ'}`});
+  const L=[
+   `รายงานน้ำตาล — ${fmtLong(d)}`,
+   `- ค่าน้ำตาลวันนี้: ${slotLine(d,isT)}`,
+   `- น้ำหนักวันนี้: ${W(wtLine(d),isT?'รอผล':'ไม่มีข้อมูล')}`,
+   `- ออกกำลังกายวันนี้: ${W(ex,isT?'รอผล':'ไม่มีข้อมูล')}`,
+   `- ค่าน้ำตาลเมื่อวาน: ${gy.length?slotLine(y,false):'ไม่มีข้อมูล'}`,
+   `- น้ำหนักเมื่อวาน: ${W(wtLine(y),'ไม่มีข้อมูล')}`,
+   `- ออกกำลังกายเมื่อวาน: ${W(exLine(y),'ไม่มีข้อมูล')}`,
+   `- มื้ออาหารเมื่อวาน: ${meals.length?'\n    '+meals.join('\n    '):'ไม่มีข้อมูล'}`,
+   `- แนวโน้ม: ${trendLine(d)}`,
+   `- ข้อสังเกต: ${obs.length?'\n    • '+obs.join('\n    • '):'ไม่มีข้อสังเกตจากกฎที่ตั้งไว้'}`,
+   `- ปัจจัยที่อาจเกี่ยวข้อง: ${fac.length?fac.join('; '):'ไม่มีข้อมูล'}`,
+   `- อาการ: ${symTxt}`,
+   `- วันนี้ควรทำ: ${'\n    • '+todo.join('\n    • ')}`,
+   `- อาการที่ต้องไปห้องฉุกเฉินทันที: ${p.emergencyText}${p.clinicPhone?` (คลินิก ${p.clinicPhone})`:''}`,
+   `หมายเหตุ: แอปนี้ใช้บันทึกข้อมูล ไม่ใช่คำแนะนำทางการแพทย์`];
+  return L.join('\n');
+}
+function renderReport(){
+  const d=dayView;$('repPick').value=d;$('repPick').max=todayISO();
+  const txt=buildReport(d);window.__reportText=txt;
+  $('repBody').innerHTML=`<pre class="rep-text">${esc(txt).replace(/(รอผล|ไม่ได้วัด|ยังน้อยเกินสรุป)/g,'<span class="rep-wait">$1</span>')}</pre>`;
+  let rows='';for(let i=0;i<7;i++){const dd=addDays(d,-i),all=readings(dd,dd).filter(x=>slotOf(x)==='wake'),tw=trueWake(dd),ex=all.filter(x=>x.afterEx||x.ctx!=='fasting');
+    rows+=`<tr><td>${fmtDate(dd,{weekday:'short',day:'numeric',month:'short'})}</td><td class="num">${tw!=null?`<b class="st-${gStatus(tw,'fasting')}">${tw}</b>`:'<span class="sub">—</span>'}</td><td class="num">${ex.length?ex.map(x=>x.value).join(', '):'<span class="sub">—</span>'}</td></tr>`}
+  $('repTable').innerHTML=`<div class="tablewrap"><table class="plain"><thead><tr><th>วัน</th><th>ตื่นนอนจริง</th><th>หลังออกกำลัง/อื่นๆ</th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">“ตื่นนอนจริง” = วัดก่อนกินและก่อนออกกำลัง ไม่รวมค่าคลาดเคลื่อน</p>`;
+  $('repShare').hidden=!navigator.share;
+}
+function copyReport(){const t=window.__reportText||'';
+  const ok=()=>say('คัดลอกรายงานแล้ว'),fb=()=>{$('promptFallback').value=t;showModal('fallbackModal')};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb()}
+function shareReport(){if(navigator.share)navigator.share({text:window.__reportText||''}).catch(()=>{})}
+
 /* =================== today page =================== */
 function trendChip(delta,unit,goodWhenDown,flat){
   if(delta==null)return '';if(Math.abs(delta)<flat)return `<span class="trend flat">→ คงที่</span>`;
@@ -1827,10 +1965,6 @@ function renderToday(){
   const w=weightStats(d),g7=glucoseStats(7,d),gd=glucoseTrend(d),dir=goalDir();
   // glucose card: ช่องตามช่วงเวลาของวัน (แหล่งเดียวของค่าน้ำตาลวันนี้) + สรุป 7 วัน
   const G=readings(d,d,true);let gh=`<div class="phead"><h2>น้ำตาล${isT?'วันนี้':'วันนั้น'}</h2><button class="btn quiet sm" onclick="openRecord('gw','${d}')">+ เพิ่ม</button></div>`;
-  const SLOTS=[['wake','ตื่นนอน'],['mid','ก่อนเที่ยง'],['pm','15:00'],['dinner','ก่อนอาหารเย็น'],['after','หลังอาหาร'],['bed','ก่อนนอน']];
-  const slotOf=x=>{const h=x.time?mins(x.time)/60:null;if(x.ctx==='bedtime')return 'bed';if(h==null)return x.ctx==='fasting'?'wake':x.ctx==='after_meal'?'after':'mid';
-    if(x.ctx==='fasting'&&h<11)return 'wake';if(x.ctx==='after_meal'&&h>=17)return 'after';
-    return h<9?'wake':h<13?'mid':h<16.5?'pm':h<19.5?'dinner':h<22?'after':'bed'};
   gh+=`<div class="slots">${SLOTS.map(([k,lab])=>{
     const xs=G.filter(x=>slotOf(x)===k),ok=xs.filter(x=>!x.outlier),sts=ok.map(x=>x.status),worst=['low','high','below','in'].find(z=>sts.includes(z));
     let note='';if(k==='wake'&&xs.length&&!xs.some(x=>!x.outlier&&!x.afterEx))note='<div class="sn">ไม่ได้วัดก่อนออกกำลัง</div>';
@@ -1972,7 +2106,7 @@ function renderSettings(){
   $('pAI').innerHTML=Object.entries(AI_SERVICES).map(([k,[l]])=>`<option value="${k}" ${p.aiService===k?'selected':''}>${l}</option>`).join('');$('pAIUrl').value=p.aiUrl;$('pAIUrlWrap').hidden=p.aiService!=='custom';
   $('pAI').onchange=()=>{$('pAIUrlWrap').hidden=$('pAI').value!=='custom'};
   renderPresetList();
-  $('pExercise').value=p.exerciseGoal;$('pSleep').value=p.sleepGoal;$('pWater').value=p.waterGoal;$('pContext').value=p.context;$('pLow').value=p.lowAlert;
+  $('pClinic').value=p.clinicPhone;$('pEmerg').value=p.emergencyText;$('pExercise').value=p.exerciseGoal;$('pSleep').value=p.sleepGoal;$('pWater').value=p.waterGoal;$('pContext').value=p.context;$('pLow').value=p.lowAlert;
   $('targetsBox').innerHTML=`<span class="sub">ช่วงวัด</span><span class="sub">ต่ำสุด</span><span class="sub">สูงสุด</span>`+Object.keys(CTX).map(k=>`<span>${CTX[k]}</span><input type="number" id="tl_${k}" value="${p.glucoseTargets[k][0]}" aria-label="${CTX[k]} ต่ำสุด"><input type="number" id="th_${k}" value="${p.glucoseTargets[k][1]}" aria-label="${CTX[k]} สูงสุด">`).join('');
   $('storageInfo').innerHTML=`Supabase: ${esc(sbUrl())}, ${db.logs.length} รายการ ${SUPABASE_URL?'':'<button type="button" class="btn quiet sm" onclick="bootSetup()">เปลี่ยน URL</button>'}`;
 }
@@ -1982,7 +2116,7 @@ $('profileForm').onsubmit=e=>{
   const keep=db.profile;
   db.profile={name:$('pName').value.trim(),start:$('pStart').value,height:num($('pHeight').value),baseWeight:num($('pBase').value),targetWeight:num($('pTarget').value),pace:num($('pPace').value),
     exerciseGoal:num($('pExercise').value)||150,sleepGoal:num($('pSleep').value)||7,waterGoal:num($('pWater').value)||2000,context:$('pContext').value.trim(),glucoseTargets:gt,lowAlert:num($('pLow').value)||70,
-    age:num($('pAge').value),sex:$('pSex').value,kcalTarget:num($('nKcal').value),carbTarget:num($('nCarb').value),sugarTarget:num($('nSugar').value),proteinTarget:num($('nProtein').value),aiService:$('pAI').value||keep.aiService||'claude',aiUrl:$('pAIUrl').value.trim()};
+    age:num($('pAge').value),sex:$('pSex').value,kcalTarget:num($('nKcal').value),carbTarget:num($('nCarb').value),sugarTarget:num($('nSugar').value),proteinTarget:num($('nProtein').value),aiService:$('pAI').value||keep.aiService||'claude',aiUrl:$('pAIUrl').value.trim(),clinicPhone:$('pClinic').value.trim(),emergencyText:$('pEmerg').value.trim()};
   if(save())say('บันทึกเป้าหมายแล้ว');else db.profile=keep;
 };
 function saveAISetting(){const keep={...db.profile};db.profile={...db.profile,aiService:$('pAI').value,aiUrl:$('pAIUrl').value.trim()};if(db.profile.aiService==='custom'&&!/^https?:\/\//.test(db.profile.aiUrl)){db.profile=keep;say('ใส่ลิงก์ที่ขึ้นต้นด้วย https://');return}if(save())say('บันทึก AI ที่ใช้แล้ว');else db.profile=keep}
