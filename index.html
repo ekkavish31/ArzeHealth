@@ -333,6 +333,20 @@ table.plain th{color:var(--muted);font-weight:600}
   .today-grid{grid-template-columns:1fr}
 }
 
+
+/* v6: day strip + glucose flags */
+.g-hero{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:2px 0 12px}
+.slot{background:var(--soft);border-radius:var(--r-md);padding:8px 8px 9px;min-width:0;border:1px solid transparent}
+.slot .sl{font-size:11.5px;color:var(--muted);line-height:1.25;min-height:29px}
+.slot .sv{font-size:18px;font-weight:700;line-height:1.3}
+.slot .sv.wait{font-size:13px;font-weight:500;color:var(--muted)}
+.slot .sv span{display:block}
+.slot .sv s{opacity:.55;font-weight:500}
+.slot .sn{font-size:11px;color:var(--muted);line-height:1.3}
+.slot.has-high{border-color:#EFC3C1}.slot.has-in{border-color:#BFE0CC}.slot.has-below{border-color:#EBD9A8}.slot.has-low{border-color:#CFC2EC}
+.gflags{display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:900px){.g-hero{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -355,10 +369,9 @@ table.plain th{color:var(--muted);font-weight:600}
         </div>
       </div>
       <div id="todayBanners"></div>
-      <p class="status-line" id="statusLine"></p>
       <div class="grid today-grid">
         <div class="stack">
-          <div class="grid g2"><div class="panel" id="gCard"></div><div class="panel" id="wCard"></div></div>
+          <div class="grid g-hero"><div class="panel" id="gCard"></div><div class="panel" id="wCard"></div></div>
           <div class="panel"><div class="phead"><h2 id="tlTitle"></h2><span class="sub" id="tlCount"></span></div><div id="timeline"></div></div>
         </div>
         <div class="stack">
@@ -434,6 +447,11 @@ table.plain th{color:var(--muted);font-weight:600}
         <div class="phead"><h2>กิจวัตร Preset</h2><span class="sub">ใช้เลือกในบันทึกเร็วและบันทึกรายวัน</span></div>
         <div id="presetList"></div>
         <div class="addline"><input id="newPreset" placeholder="เช่น ยืนคุมไลน์ผลิตทั้งวัน" maxlength="40"><button class="btn ghost" type="button" onclick="addPreset($('newPreset').value);$('newPreset').value=''">เพิ่ม</button></div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <div class="phead"><h2>ข้อมูลจากรายงาน 30 พ.ย. – 1 ธ.ค.</h2></div>
+        <p class="sub" style="margin-top:0">โหลดข้อมูลสองวันแรกตามรายงาน (น้ำตาล น้ำหนัก อาหาร ออกกำลัง ยา อาการ ผลแล็บ) กดซ้ำได้ ไม่เกิดรายการซ้ำ</p>
+        <div class="row-end" style="justify-content:flex-start"><button type="button" class="btn ghost" onclick="loadReportSeed()">โหลดข้อมูลจากรายงาน</button></div>
       </div>
       <div class="panel" style="margin-top:14px">
         <div class="phead"><h2>สำรองข้อมูล</h2></div>
@@ -700,9 +718,9 @@ document.addEventListener('visibilitychange',async()=>{
 function P(){
   const p=db.profile||{};
   const t={};Object.keys(DEF_TARGETS).forEach(k=>{const v=(p.glucoseTargets||{})[k];t[k]=Array.isArray(v)&&v.length===2?v:DEF_TARGETS[k]});
-  return{name:p.name||'',start:p.start||'',height:p.height??null,baseWeight:p.baseWeight??null,targetWeight:p.targetWeight??null,pace:p.pace??null,
+  return{name:p.name||'',start:p.start||'',height:p.height??170,baseWeight:p.baseWeight??99,targetWeight:p.targetWeight??null,pace:p.pace??null,
     exerciseGoal:p.exerciseGoal||150,sleepGoal:p.sleepGoal||7,waterGoal:p.waterGoal||2000,context:p.context||'',glucoseTargets:t,lowAlert:p.lowAlert||70,
-    age:p.age??null,sex:p.sex||'',kcalTarget:p.kcalTarget??null,carbTarget:p.carbTarget??null,sugarTarget:p.sugarTarget??null,proteinTarget:p.proteinTarget??null,aiService:p.aiService||'claude',aiUrl:p.aiUrl||''};
+    age:p.age??41,sex:p.sex||'male',kcalTarget:p.kcalTarget??null,carbTarget:p.carbTarget??null,sugarTarget:p.sugarTarget??null,proteinTarget:p.proteinTarget??null,aiService:p.aiService||'claude',aiUrl:p.aiUrl||''};
 }
 
 /* =================== derived data =================== */
@@ -711,7 +729,7 @@ function sorted(a){return a.slice().sort((x,y)=>tkey(x).localeCompare(tkey(y)))}
 function logsIn(s,e,type){return db.logs.filter(l=>l.date>=s&&l.date<=e&&(!type||l.type===type))}
 function weightByDay(s,e){const m=new Map();sorted(logsIn(s,e,'weight')).forEach(l=>{if(!m.has(l.date)&&l.kg!=null)m.set(l.date,l.kg)});return [...m.entries()]}
 function gStatus(v,ctx){const p=P(),t=p.glucoseTargets[ctx]||p.glucoseTargets.random;if(v<p.lowAlert)return 'low';if(v<t[0])return 'below';if(v>t[1])return 'high';return 'in'}
-function readings(s,e){return sorted(logsIn(s,e,'glucose')).filter(l=>l.value!=null).map(l=>({...l,status:gStatus(l.value,l.ctx||'random')}))}
+function readings(s,e,withOutliers){return sorted(logsIn(s,e,'glucose')).filter(l=>l.value!=null&&(withOutliers||!l.outlier)).map(l=>({...l,status:gStatus(l.value,l.ctx||'random')}))}
 function goalDir(){const p=P();if(p.baseWeight!=null&&p.targetWeight!=null)return p.targetWeight<p.baseWeight?-1:1;return -1}
 function weightStats(end){
   const t=end||todayISO(),p=P();
@@ -736,7 +754,7 @@ function weightStats(end){
 function glucoseStats(days,end){
   const t=end||todayISO(),s=addDays(t,-(days-1)),r=readings(s,t);
   const c={in:0,high:0,below:0,low:0};r.forEach(x=>c[x.status]++);
-  const f=r.filter(x=>x.ctx==='fasting').map(x=>x.value),am=r.filter(x=>x.ctx==='after_meal').map(x=>x.value);
+  const f=r.filter(x=>x.ctx==='fasting'&&!x.afterEx).map(x=>x.value),am=r.filter(x=>x.ctx==='after_meal').map(x=>x.value);
   return{n:r.length,avg:avg(r.map(x=>x.value)),fasting:avg(f),fastingN:f.length,after:avg(am),afterN:am.length,counts:c,tir:r.length?c.in/r.length*100:null,latest:r[r.length-1]||null,readings:r};
 }
 function glucoseTrend(end){const t=end||todayISO();const a=avg(readings(addDays(t,-6),t).map(x=>x.value)),b=avg(readings(addDays(t,-13),addDays(t,-7)).map(x=>x.value));return a!=null&&b!=null?a-b:null}
@@ -820,7 +838,7 @@ function validateRecord(r){
   return e;
 }
 function cleanRec(r){
-  const keep={glucose:['value','ctx','meal'],weight:['kg'],meal:['meal','text','carb','tags','nutrition'],exercise:['minutes','activity','intensity','kcal'],water:['ml'],note:['text']}[r.type]||[];
+  const keep={glucose:['value','ctx','meal','afterEx','outlier','ketWarn'],weight:['kg'],meal:['meal','text','carb','tags','nutrition'],exercise:['minutes','activity','intensity','kcal'],water:['ml'],note:['text']}[r.type]||[];
   const o={id:r.id||uid(),type:r.type,date:r.date,time:r.time||''};keep.forEach(k=>{if(r[k]!==undefined&&r[k]!==null&&r[k]!=='')o[k]=r[k]});
   if(r.type==='glucose')o.meal=r.meal||'';if(r.type==='meal'){o.tags=r.tags||[];o.carb=r.carb||''}
   return o;
@@ -851,7 +869,7 @@ function isDup(r){
 }
 function recSummary(r){
   switch(r.type){
-    case 'glucose':return r.value!=null?`<b class="num st-${gStatus(r.value,r.ctx||'random')}">${r.value}</b> mg/dL ${esc(CTX[r.ctx]||'')}${r.meal?' ('+MEAL[r.meal]+')':''}`:'<span class="sub">ไม่มีค่าน้ำตาล</span>';
+    case 'glucose':return r.value!=null?`<b class="num st-${gStatus(r.value,r.ctx||'random')}">${r.value}</b> mg/dL ${esc(CTX[r.ctx]||'')}${r.meal?' ('+MEAL[r.meal]+')':''}${r.afterEx?' · หลังออกกำลัง':''}${r.outlier?' · คลาดเคลื่อน':''}`:'<span class="sub">ไม่มีค่าน้ำตาล</span>';
     case 'weight':return r.kg!=null?`<b class="num">${r.kg}</b> kg`:'<span class="sub">ไม่มีน้ำหนัก</span>';
     case 'meal':return `<b>${esc(MEAL[r.meal]||'')}</b> ${esc(r.text||'')}${nutLine(r.nutrition)}`;
     case 'exercise':return `${esc(r.activity||'กิจกรรม')} ${r.minutes!=null?r.minutes+' นาที':''}${r.intensity?' ('+INTENSITY[r.intensity]+')':''}${r.kcal?` <span class="sub">~${r0(r.kcal)} kcal</span>`:''}`;
@@ -874,6 +892,10 @@ function fieldsHTML(type,r,px,o={}){
   if(type==='glucose'){const ctx=CTX[r.ctx]?r.ctx:guessCtx(r.time),showM=['before_meal','after_meal'].includes(ctx);
     h+=`<div class="field ${o.half?'':'full'}"><label for="${px}_value">น้ำตาล (mg/dL)</label><input id="${px}_value" class="bignum num" type="number" inputmode="numeric" value="${r.value??''}" placeholder="—"></div>
     <div class="field full"><span class="flabel">วัดตอนไหน</span><div class="chips small">${chips(px+'_ctx',Object.entries(CTX),ctx)}</div></div>
+    <div class="field full"><span class="flabel">หมายเหตุของค่านี้ (ไม่บังคับ)</span><div class="chips small gflags">
+      <label><input type="checkbox" id="${px}_afterEx" ${r.afterEx?'checked':''}><span>หลังออกกำลัง</span></label>
+      <label><input type="checkbox" id="${px}_outlier" ${r.outlier?'checked':''}><span>ค่าคลาดเคลื่อน</span></label>
+      <label><input type="checkbox" id="${px}_ketW" ${r.ketWarn?'checked':''}><span>เครื่องเตือนคีโตน</span></label></div></div>
     <div class="field full" id="${px}_mealwrap" ${showM?'':'hidden'}><span class="flabel">มื้อที่เกี่ยวข้อง</span><div class="chips small">${chips(px+'_meal',Object.entries(MEAL),r.meal||guessMeal(r.time))}</div></div>`}
   else if(type==='weight')h+=`<div class="field ${o.half?'':'full'}"><label for="${px}_kg">น้ำหนัก (kg)</label><input id="${px}_kg" class="bignum num" type="number" step="0.1" inputmode="decimal" value="${r.kg??''}" placeholder="—"></div>`;
   else if(type==='meal')h+=`<div class="field full"><span class="flabel">มื้อ</span><div class="chips small">${chips(px+'_mealk',Object.entries(MEAL),r.meal||guessMeal(r.time))}</div></div>
@@ -898,7 +920,7 @@ function fieldsHTML(type,r,px,o={}){
 function readFields(type,px,base={}){
   const g=id=>$(px+'_'+id),r={...base,type};
   if(g('date'))r.date=g('date').value;if(g('time'))r.time=g('time').value||'';
-  if(type==='glucose'){r.value=num(g('value').value);r.ctx=chipVal(px+'_ctx')||'random';r.meal=['before_meal','after_meal'].includes(r.ctx)?chipVal(px+'_meal'):''}
+  if(type==='glucose'){r.value=num(g('value').value);r.ctx=chipVal(px+'_ctx')||'random';r.meal=['before_meal','after_meal'].includes(r.ctx)?chipVal(px+'_meal'):'';['afterEx','outlier','ketW'].forEach(k=>{const el=$(px+'_'+k),f=k==='ketW'?'ketWarn':k;if(el&&el.checked)r[f]=true;else delete r[f]})}
   else if(type==='weight')r.kg=num(g('kg').value);
   else if(type==='meal'){r.meal=chipVal(px+'_mealk')||guessMeal(r.time);r.text=g('text').value.trim();r.carb=chipVal(px+'_carb');r.tags=chipVals(px+'_tags');
     const nv={};let any=false,diff=false;NUTS.forEach(([k])=>{const v=num(g('n_'+k).value);nv[k]=v;if(v!=null)any=true;if(num(base.nutrition?.[k])!==v)diff=true});
@@ -913,9 +935,9 @@ document.addEventListener('change',e=>{const n=e.target.name||'';if(n.endsWith('
 function addPresetInline(px){const inp=$(px+'_newrt'),name=(inp.value||'').trim(),sel=chipVals(px+'_rt');if(!addPreset(name))return;inp.value='';$(px+'_rtbox').innerHTML=chips(px+'_rt',[...new Set([...db.presets,...sel])].map(x=>[x,x]),[...sel,name],'checkbox')}
 
 /* =================== record sheet =================== */
-const RTABS=[['smart','พิมพ์รวดเดียว'],['gw','น้ำตาล/น้ำหนัก'],['meal','อาหาร'],['exercise','กิจกรรม'],['day','ทั้งวัน'],['other','น้ำ/อื่นๆ']];
+const RTABS=[['gw','น้ำตาล/น้ำหนัก'],['smart','พิมพ์รวดเดียว'],['meal','อาหาร'],['exercise','กิจกรรม'],['day','ทั้งวัน'],['other','น้ำ/อื่นๆ']];
 let R={tab:'smart',date:todayISO(),edit:null,copyNut:null,recent:[]};
-function openRecord(tab,date){if(!navigator.onLine){say('ไม่มีอินเทอร์เน็ต ต่อเน็ตก่อนบันทึก');return}R={tab:tab||'smart',date:date||todayISO(),edit:null,copyNut:null,recent:[]};showModal('recModal');renderRecord()}
+function openRecord(tab,date){if(!navigator.onLine){say('ไม่มีอินเทอร์เน็ต ต่อเน็ตก่อนบันทึก');return}R={tab:tab||'gw',date:date||todayISO(),edit:null,copyNut:null,recent:[]};showModal('recModal');renderRecord()}
 function openEdit(id){const l=db.logs.find(x=>x.id===id);if(!l)return;R={tab:l.type,date:l.date,edit:JSON.parse(JSON.stringify(l))};showModal('recModal');renderRecord()}
 function showModal(id){$(id).classList.add('show');document.body.style.overflow='hidden'}
 function hideModal(id){$(id).classList.remove('show');if(!document.querySelector('.modal.show'))document.body.style.overflow=''}
@@ -936,7 +958,7 @@ function renderRecord(){
   if(!e&&R.tab==='smart'){renderFlow('smart');return}
   const d=R.date,tm=d===todayISO()?nowTime():'';let body='',label='บันทึก';
   if(e){body=fieldsHTML(e.type,e,'fe',{dateTime:true,openDetails:true});label='บันทึกการแก้ไข'}
-  else if(R.tab==='gw')body=fieldsHTML('weight',{},'fw',{half:true})+`<div class="field"><label for="rn_time">เวลา</label><input type="time" id="rn_time" value="${tm}"></div>`+fieldsHTML('glucose',{time:tm,ctx:d===todayISO()?guessCtx(tm):'fasting'},'fg');
+  else if(R.tab==='gw'){const ax=exerciseRecently(d,tm);body=fieldsHTML('glucose',{time:tm,ctx:d===todayISO()?guessCtx(tm):'fasting',afterEx:ax},'fg',{half:true})+`<div class="field"><label for="rn_time">เวลา</label><input type="time" id="rn_time" value="${tm}"></div>`+(ax?`<p class="hint full" style="margin:0">ติ๊ก “หลังออกกำลัง” ให้แล้ว เพราะมีออกกำลังก่อนหน้านี้ใน 4 ชม. ไม่ใช่ก็เอาออกได้</p>`:'')+fieldsHTML('weight',{},'fw',{half:true})}
   else if(R.tab==='meal'){R.recent=recentMenus();const rc=R.recent.length?`<span class="hint" style="margin-top:6px">เมนูที่เคยกิน แตะเพื่อใช้ซ้ำ</span><div class="chips small recent">${R.recent.map((m,i)=>`<label><input type="radio" name="rrecent" onclick="useMenu(${i})"><span>${esc(m.text.length>28?m.text.slice(0,28)+'…':m.text)}</span></label>`).join('')}</div>`:'';
     body=fieldsHTML('meal',{time:tm},'fm',{recent:rc})+`<div class="field"><label for="rn_time">เวลา</label><input type="time" id="rn_time" value="${tm}"></div>`}
   else if(R.tab==='exercise')body=fieldsHTML('exercise',{},'fx')+`<div class="field"><label for="rn_time">เวลา${tm?'':' (ถ้าจำได้)'}</label><input type="time" id="rn_time" value="${tm}"></div>`;
@@ -944,7 +966,18 @@ function renderRecord(){
   else body=fieldsHTML('water',{},'fo',{half:true})+`<div class="field"><label for="rn_time">เวลา</label><input type="time" id="rn_time" value="${tm}"></div>`+fieldsHTML('note',{},'fn');
   $('recBody').innerHTML=`<form id="recForm" class="form2" autocomplete="off">${body}<div class="full" id="recErr"></div><div class="full row-end">${e?'<button type="button" class="btn danger" onclick="deleteEdit()">ลบ</button><span style="flex:1"></span>':(d!==todayISO()?`<span class="hint">บันทึกเป็นวันที่ ${fmtDate(d,{weekday:'short',day:'numeric',month:'short'})}</span>`:'')}<button class="btn primary">${label}</button></div></form>`;
   $('recForm').onsubmit=saveRecordForm;
+  if(R.tab==='gw'&&!e&&$('fg_value'))setTimeout(()=>$('fg_value').focus(),50);
   if(R.tab==='meal'&&!e)$('fm_text').oninput=()=>{R.copyNut=null};
+}
+function mins(t){return +t.slice(0,2)*60+ +t.slice(3,5)}
+function exerciseRecently(d,tm){if(!tm)return false;return logsIn(d,d,'exercise').some(x=>x.time&&mins(x.time)<=mins(tm)&&mins(tm)-mins(x.time)<=240)}
+function glucoseAlert(list){
+  const g=list.filter(r=>r.type==='glucose'&&r.value!=null&&!r.outlier),m=[];
+  const lo=g.find(r=>r.value<P().lowAlert),hi=g.find(r=>r.value>=250);
+  if(lo)m.push(`ค่า ${lo.value} mg/dL ต่ำกว่าเกณฑ์เตือน ทำตามแผนรับมือภาวะน้ำตาลต่ำที่ได้รับจากแพทย์ และติดต่อแพทย์ถ้าอาการไม่ดีขึ้น`);
+  if(hi)m.push(`ค่า ${hi.value} mg/dL สูง (≥250)${hi.afterEx?' (วัดหลังออกกำลัง)':''}: แนะนำตรวจคีโตนถ้ามีชุดตรวจ และงดออกกำลังหนักถ้าพบคีโตน ควรติดต่อคลินิก ถ้ามีอาเจียนซ้ำ หายใจเร็วลึก หรือซึมสับสน ให้ไปห้องฉุกเฉินทันที (1669)`);
+  if(list.some(r=>r.type==='glucose'&&r.ketWarn))m.push('เครื่องวัดขึ้นเตือนคีโตน ควรตรวจคีโตนจริง ไม่ใช่แค่เครื่องเตือน');
+  if(m.length)alert(m.join('\n\n')+'\n\nแอปนี้ใช้บันทึกข้อมูล ไม่ใช่คำแนะนำทางการแพทย์');
 }
 function recentMenus(){const seen=new Set(),out=[];sorted(db.logs.filter(l=>l.type==='meal'&&l.text)).reverse().forEach(l=>{const k=l.text.trim();if(!seen.has(k)&&out.length<8){seen.add(k);out.push(l)}});return out}
 function useMenu(i){const m=R.recent[i];if(!m)return;$('fm_text').value=m.text;const c=[...document.getElementsByName('fm_carb')].find(x=>x.value===(m.carb||''));if(c)c.checked=true;
@@ -964,9 +997,13 @@ function saveRecordForm(ev){
   else if(errs.length)return showRecErr(errs);
   const ww=list.filter(r=>r.type==='weight').flatMap(warningsFor);
   if(ww.length&&!confirm(ww[0].text+'\nบันทึกต่อไหม?'))return;
+  if(!e)for(const g of list.filter(r=>r.type==='glucose'&&r.value!=null&&!r.outlier&&r.time)){
+    const prev=readings(g.date,g.date).filter(x=>x.id!==g.id&&x.time&&Math.abs(mins(x.time)-mins(g.time))<=10).pop();
+    if(prev&&Math.abs(prev.value-g.value)>40){
+      if(confirm(`ค่า ${g.value} ต่างจาก ${prev.value} (วัด ${prev.time}) เกิน 40 mg/dL\nแนะนำล้างมือ เช็ดให้แห้ง แล้ววัดซ้ำ\n\nตกลง = ค่าใหม่ ${g.value} ถูกต้อง (ค่า ${prev.value} คลาดเคลื่อน ไม่นำไปคำนวณ)\nยกเลิก = ค่าใหม่ ${g.value} คลาดเคลื่อน`)){const o=db.logs.find(x=>x.id===prev.id);if(o)o.outlier=true}
+      else g.outlier=true}}
   if(!commitRecords(list))return;
-  const low=list.some(r=>r.type==='glucose'&&r.value<P().lowAlert);
-  closeRecord();say(e?'แก้ไขแล้ว':'บันทึกแล้ว');dayView=list[0].date||d;show('today');if(low)lowAlertMsg();
+  closeRecord();say(e?'แก้ไขแล้ว':'บันทึกแล้ว');dayView=list[0].date||d;show('today');glucoseAlert(list);
 }
 function showRecErr(errs){$('recErr').innerHTML=`<div class="notice err">ยังบันทึกไม่ได้ ตรวจ: ${errs.map(esc).join(', ')}</div>`}
 function deleteEdit(){const e=R.edit;if(!e||!confirm('ลบรายการนี้?'))return;const keep=db.logs;db.logs=db.logs.filter(x=>x.id!==e.id);if(!save()){db.logs=keep;return}closeRecord();say('ลบแล้ว');render()}
@@ -1441,7 +1478,7 @@ function confirmFlow(kind){
     const low=sel.some(it=>it.rec.type==='glucose'&&it.rec.value<P().lowAlert),dates=sel.map(it=>it.rec.date).sort();
     smartDraft='';
     const skipped=pv.items.length-sel.length;
-    finishFlow(kind,`นำเข้า ${sel.length} รายการแล้ว${skipped?` ข้าม ${skipped} รายการ`:''}`,dates[dates.length-1]);if(low)lowAlertMsg();
+    finishFlow(kind,`นำเข้า ${sel.length} รายการแล้ว${skipped?` ข้าม ${skipped} รายการ`:''}`,dates[dates.length-1]);glucoseAlert(sel.map(it=>it.rec));
   }else if(pv.k==='daily'){
     const D=pv.D,keepLogs=JSON.parse(JSON.stringify(db.logs)),keepRep=db.reports[D.date];
     D.meals.forEach((m,i)=>{const id=D.matched[i];if(!id)return;const l=db.logs.find(x=>x.id===id);if(!l||(l.nutrition&&l.nutrition.source==='manual'))return;
@@ -1545,7 +1582,7 @@ function buildDailyPayload(){
       if((dy.routines||[]).length)o.routines=dy.routines;if(dy.sleep!=null)o.sleep_h=dy.sleep;
       const rp=db.reports[dd];if(rp?.report?.headline)o.report_headline=rp.report.headline;
       prev.push(o)}
-    const ps=addDays(d,-N),pe=addDays(d,-1),PR=readings(ps,pe),f=PR.filter(r=>r.ctx==='fasting').map(r=>r.value),am=PR.filter(r=>r.ctx==='after_meal').map(r=>r.value);
+    const ps=addDays(d,-N),pe=addDays(d,-1),PR=readings(ps,pe),f=PR.filter(r=>r.ctx==='fasting'&&!r.afterEx).map(r=>r.value),am=PR.filter(r=>r.ctx==='after_meal').map(r=>r.value);
     const Wp=weightByDay(ps,pe).map(x=>x[1]),nd=[];for(let i=1;i<=N;i++){const n=dayNut(addDays(d,-i));if(n.n)nd.push(n)}
     const exd=[];for(let i=1;i<=N;i++){const dd=addDays(d,-i);if(logsIn(dd,dd).length)exd.push(logsIn(dd,dd,'exercise').reduce((s,l)=>s+(l.minutes||0),0))}
     payload.previous_period_stats={days:N,days_with_data:prev.length,fasting_glucose_avg:r0(avg(f)),fasting_n:f.length,after_meal_glucose_avg:r0(avg(am)),after_meal_n:am.length,weight_avg_kg:r1(avg(Wp)),weight_n:Wp.length,
@@ -1733,6 +1770,42 @@ function viewReport(d){const r=db.reports[d];if(!r)return;$('anView').innerHTML=
 function delAnalysis(id){if(!confirm('ลบผลวิเคราะห์นี้?'))return;const keep=db.analyses;db.analyses=db.analyses.filter(x=>x.id!==id);if(!save()){db.analyses=keep;return}render();say('ลบแล้ว')}
 function delReport(d){if(!confirm('ลบรายงานของวันนี้? ค่าโภชนาการที่บันทึกในแต่ละมื้อจะยังอยู่'))return;const keep=db.reports[d];delete db.reports[d];if(!save()){db.reports[d]=keep;return}render();say('ลบแล้ว')}
 
+
+/* =================== ข้อมูลจากรายงาน 30 พ.ย. – 1 ธ.ค. 2026 (id คงที่ กดซ้ำไม่ซ้ำ) =================== */
+function reportSeed(){
+  const g=(id,date,time,value,ctx,o={})=>({id:'seed-g-'+id,type:'glucose',date,time,value,ctx,meal:'',...o});
+  const D1='2026-11-30',D2='2026-12-01',D0='2026-11-27';
+  return [
+    {id:'seed-w-1',type:'weight',date:D1,time:'07:00',kg:99},
+    g(1,D1,'07:00',213,'fasting'),g(2,D1,'10:00',224,'random'),
+    g(3,D1,'11:30',260,'before_meal',{meal:'lunch'}),g(4,D1,'11:35',232,'before_meal',{meal:'lunch'}),
+    g(5,D1,'15:00',202,'random'),g(6,D1,'18:00',203,'before_meal',{meal:'dinner'}),
+    g(7,D1,'21:45',296,'after_meal',{meal:'dinner',outlier:true,ketWarn:true}),
+    g(8,D1,'21:48',206,'after_meal',{meal:'dinner'}),g(9,D1,'21:50',206,'after_meal',{meal:'dinner'}),
+    {id:'seed-m-1',type:'meal',date:D1,time:'08:00',meal:'breakfast',text:'โปรตีนเชคนมอัลมอนด์',carb:'low',tags:['โปรตีนเป็นหลัก']},
+    {id:'seed-m-2',type:'meal',date:D1,time:'12:00',meal:'lunch',text:'แซนด์วิชโฮลวีต',carb:'mid',tags:['ข้าวกล้อง/ธัญพืช']},
+    {id:'seed-m-3',type:'meal',date:D1,time:'19:45',meal:'dinner',text:'ไส้อั่วเนื้อล้วนไม่มีแป้ง 1 ท่อน, หมกไข่ปลา, แกงหอย, กะหล่ำซอยแทนข้าว, แซลมอนดิบ 1 กล่อง + โชยุ/น้ำจิ้มซีฟู้ดไม่หวาน (พออิ่ม, ค่อนข้างเค็ม) กินเสร็จราว 20:00',carb:'low',tags:['โปรตีนเป็นหลัก','ผักเยอะ']},
+    {id:'seed-x-1',type:'exercise',date:D1,time:'18:15',activity:'ปั่นจักรยาน',minutes:60,intensity:'moderate'},
+    {id:'seed-x-2',type:'exercise',date:D1,time:'19:20',activity:'เวท (curl + shoulder press ดัมเบลข้างละ 5 กก. 10 ครั้ง × 3 เซ็ต)',minutes:20,intensity:'moderate'},
+    {id:'seed-n-1',type:'note',date:D1,time:'21:30',text:'ยา: เมทฟอร์มิน 1000 mg ก่อนนอน'},
+    {id:'seed-n-2',type:'note',date:D1,time:'21:45',text:'อาการ: คอแห้ง ไม่มีอาการเตือนอื่น เครื่องวัดขึ้นเตือนคีโตน แต่ยังไม่ได้ตรวจคีโตนจริง'},
+    {type:'day',date:D0,routines:[],sleep:null,stress:null,notes:'ปัจจัย: ดื่มเบียร์และกินขนม; นอนน้อยช่วงสุดสัปดาห์ 2 คืน'},
+    {id:'seed-w-2',type:'weight',date:D2,time:'07:00',kg:98},
+    {id:'seed-x-3',type:'exercise',date:D2,time:'06:00',activity:'ปั่นจักรยาน',minutes:60,intensity:'moderate'},
+    {id:'seed-x-4',type:'exercise',date:D2,time:'06:20',activity:'เวท (curl + shoulder press ดัมเบลข้างละ 5 กก. 10 ครั้ง × 3 เซ็ต)',minutes:20,intensity:'moderate'},
+    g(10,D2,'07:00',270,'fasting',{afterEx:true}),
+    {id:'seed-m-4',type:'meal',date:D2,time:'07:30',meal:'breakfast',text:'โปรตีนไม่มีน้ำตาล + นมอัลมอนด์ 1 แก้ว',carb:'low',tags:['โปรตีนเป็นหลัก']},
+    {id:'seed-n-3',type:'note',date:D2,time:'08:00',text:'ผลแล็บ (ไม่ระบุวันที่): SGPT/ALT 50 U/L (ปกติ ≤ 40) ไตผู้ใช้แจ้งว่าปกติ ยังไม่มีค่า UACR'}
+  ];
+}
+function loadReportSeed(){
+  if(!confirm('เพิ่มข้อมูลจากรายงาน 30 พ.ย. – 1 ธ.ค. 2026 ลงในแอป (ถ้ามีแล้วจะไม่ซ้ำ)?'))return;
+  const have=new Set(db.logs.map(l=>l.id)),list=reportSeed().filter(r=>r.type==='day'?!(db.days[r.date]&&String(db.days[r.date].notes||'').includes(r.notes)):!have.has(r.id));
+  if(!list.length){say('มีข้อมูลนี้อยู่แล้ว');return}
+  if(!commitRecords(list,{mergeDay:true}))return;
+  dayView='2026-12-01'<=todayISO()?'2026-12-01':todayISO();show('today');say(`เพิ่ม ${list.length} รายการ`);glucoseAlert(list.filter(r=>r.date==='2026-12-01'));
+}
+
 /* =================== today page =================== */
 function trendChip(delta,unit,goodWhenDown,flat){
   if(delta==null)return '';if(Math.abs(delta)<flat)return `<span class="trend flat">→ คงที่</span>`;
@@ -1752,20 +1825,23 @@ function renderToday(){
   const st=streaks();$('todaySub').textContent=fmtLong(d)+(st.cur?` · วัดต่อเนื่อง ${st.cur} วัน`:'');
   $('todayBanners').innerHTML=bannersHTML(['smart','daily','trend']);
   const w=weightStats(d),g7=glucoseStats(7,d),gd=glucoseTrend(d),dir=goalDir();
-  const parts=[];
-  if(w.avg7!=null){let s=`น้ำหนักเฉลี่ย 7 วัน <b class="num">${w.avg7.toFixed(1)} kg</b>`;if(w.delta!=null&&Math.abs(w.delta)>=0.2){const good=(w.delta<0)===(dir<0);s+=` <span class="${good?'t-good':'t-bad'}">${w.delta<0?'ลดลง':'เพิ่มขึ้น'} ${Math.abs(w.delta).toFixed(1)} kg</span> จากสัปดาห์ก่อน`}parts.push(s)}
-  if(g7.n)parts.push(`น้ำตาลอยู่ในเกณฑ์ <b class="num ${g7.tir>=70?'t-good':'t-bad'}">${Math.round(g7.tir)}%</b> ของ ${g7.n} ครั้งที่วัด`);
-  $('statusLine').innerHTML=parts.length?(isT?'':'ช่วง 7 วันถึงวันนั้น ')+parts.join(' และ ')+'.':'กดปุ่ม “บันทึก” แล้วเล่าสิ่งที่ทำวันนี้ได้เลย แอปจะเริ่มคำนวณแนวโน้มให้';
-  // glucose card
-  const G=readings(d,d);let gh=`<div class="phead"><h2>น้ำตาล</h2><button class="btn quiet sm" onclick="openRecord('gw','${d}')">+ เพิ่ม</button></div>`;
-  if(g7.n){const c=g7.counts;gh+=`<div class="metric-row" style="margin-bottom:6px"><div class="metric"><div class="v num">${Math.round(g7.avg)}<small>mg/dL</small>${trendChip(gd,'',true,3)}</div><div class="l">เฉลี่ย 7 วัน</div></div><div class="metric"><div class="v num">${g7.fasting!=null?Math.round(g7.fasting):'—'}</div><div class="l">อดอาหาร 7 วัน</div></div></div>
+  // glucose card: ช่องตามช่วงเวลาของวัน (แหล่งเดียวของค่าน้ำตาลวันนี้) + สรุป 7 วัน
+  const G=readings(d,d,true);let gh=`<div class="phead"><h2>น้ำตาล${isT?'วันนี้':'วันนั้น'}</h2><button class="btn quiet sm" onclick="openRecord('gw','${d}')">+ เพิ่ม</button></div>`;
+  const SLOTS=[['wake','ตื่นนอน'],['mid','ก่อนเที่ยง'],['pm','15:00'],['dinner','ก่อนอาหารเย็น'],['after','หลังอาหาร'],['bed','ก่อนนอน']];
+  const slotOf=x=>{const h=x.time?mins(x.time)/60:null;if(x.ctx==='bedtime')return 'bed';if(h==null)return x.ctx==='fasting'?'wake':x.ctx==='after_meal'?'after':'mid';
+    if(x.ctx==='fasting'&&h<11)return 'wake';if(x.ctx==='after_meal'&&h>=17)return 'after';
+    return h<9?'wake':h<13?'mid':h<16.5?'pm':h<19.5?'dinner':h<22?'after':'bed'};
+  gh+=`<div class="slots">${SLOTS.map(([k,lab])=>{
+    const xs=G.filter(x=>slotOf(x)===k),ok=xs.filter(x=>!x.outlier),sts=ok.map(x=>x.status),worst=['low','high','below','in'].find(z=>sts.includes(z));
+    let note='';if(k==='wake'&&xs.length&&!xs.some(x=>!x.outlier&&!x.afterEx))note='<div class="sn">ไม่ได้วัดก่อนออกกำลัง</div>';
+    const body=xs.length?`<div class="sv num">${xs.map(x=>`<span class="st-${x.status}">${x.outlier?`<s>${x.value}</s>`:x.value}${x.afterEx?' <small class="sn">หลังออกกำลัง</small>':''}${x.outlier?' <small class="sn">คลาดเคลื่อน</small>':''}</span>`).join('')}</div>`:`<div class="sv wait">${isT?'รอผล':'ไม่ได้วัด'}</div>`;
+    return `<div class="slot ${worst?'has-'+worst:''}"><div class="sl">${lab}</div>${body}${note}</div>`}).join('')}</div>`;
+  if(g7.n){const c=g7.counts;gh+=`<div class="metric-row" style="margin-bottom:6px"><div class="metric"><div class="v num">${Math.round(g7.avg)}<small>mg/dL</small>${trendChip(gd,'',true,3)}</div><div class="l">เฉลี่ย 7 วัน (ไม่รวมค่าคลาดเคลื่อน)</div></div><div class="metric"><div class="v num">${g7.fasting!=null?Math.round(g7.fasting):'—'}</div><div class="l">ตื่นนอนจริง (${g7.fastingN} วัน)</div></div><div class="metric"><div class="v num ${g7.tir>=70?'st-in':'st-high'}">${Math.round(g7.tir)}<small>%</small></div><div class="l">อยู่ในเกณฑ์</div></div></div>
     <div class="rangebar" title="ในเกณฑ์ ${Math.round(g7.tir)}%">${['low','below','in','high'].map(k=>c[k]?`<span class="rb-${k}" style="width:${c[k]/g7.n*100}%"></span>`:'').join('')}</div>`}
-  else gh+=`<p class="sub" style="margin:0">ยังไม่มีค่าน้ำตาลใน 7 วัน</p>`;
-  gh+=G.length?`<div style="margin-top:8px">${G.map(x=>`<span class="pill ${x.status}" style="margin:2px 4px 2px 0">${x.time||''} ${x.value} ${CTX_SHORT[x.ctx]||''}</span>`).join('')}</div>`:(()=>{const lg=lastGlucose(d);return lg?`<p class="sub" style="margin:8px 0 0">วัดล่าสุด ${fmtDate(lg.date)}: <b class="st-${lg.status}">${lg.value}</b> ${esc(CTX_SHORT[lg.ctx]||'')} (ใช้อ้างอิงได้ถึง ${fmtDate(addDays(lg.date,6))})</p>`:`<p class="sub" style="margin:8px 0 0">ไม่มีค่าใน 7 วัน วัดสัปดาห์ละครั้งก็พอสำหรับรายงาน</p>`})();
   $('gCard').innerHTML=gh;
   // weight card
   let wh=`<div class="phead"><h2>น้ำหนัก</h2><button class="btn quiet sm" onclick="openRecord('gw','${d}')">+ เพิ่ม</button></div>`;
-  if(w.latest){wh+=`<div class="metric-row" style="margin-bottom:6px"><div class="metric"><div class="v num">${w.avg7!=null?w.avg7.toFixed(1):w.latest.kg.toFixed(1)}<small>kg</small>${trendChip(w.delta,'kg',dir<0,0.2)}</div><div class="l">${w.avg7!=null?'เฉลี่ย 7 วัน':'ล่าสุด '+fmtDate(w.latest.date)}</div></div></div>`;
+  if(w.latest){const bmi=p.height?w.latest.kg/Math.pow(p.height/100,2):null;wh+=`<div class="metric-row" style="margin-bottom:6px"><div class="metric"><div class="v num">${w.avg7!=null?w.avg7.toFixed(1):w.latest.kg.toFixed(1)}<small>kg</small>${trendChip(w.delta,'kg',dir<0,0.2)}</div><div class="l">${w.avg7!=null?'เฉลี่ย 7 วัน':'ล่าสุด '+fmtDate(w.latest.date)}${bmi?` · BMI ${bmi.toFixed(1)}`:''}</div></div></div>`;
     if(w.progress!=null)wh+=`<div class="sub">ไปเป้า ${w.target} kg เหลือ ${Math.abs(w.remaining).toFixed(1)} kg${w.eta?`, คาดถึง ${fmtDate(w.eta,{day:'numeric',month:'short',year:'2-digit'})}`:''}</div><div class="bar"><i style="width:${w.progress}%"></i></div>`;
     else if(w.target==null)wh+=`<p class="sub" style="margin:0">ตั้งเป้าหมายน้ำหนักในหน้าตั้งค่าเพื่อดูความคืบหน้า</p>`}
   else wh+=`<p class="sub" style="margin:0">ยังไม่มีข้อมูลน้ำหนัก ชั่งตอนเช้าหลังตื่นนอนจะเทียบกันได้ดีที่สุด</p>`;
@@ -1784,7 +1860,7 @@ function renderToday(){
     <div><b class="num">${water} ml</b><span>น้ำดื่ม (เป้า ${p.waterGoal})</span><div class="bar"><i style="width:${Math.min(100,water/p.waterGoal*100)}%;background:#58A6C9"></i></div></div></div>
     <div class="waterbtns" style="margin-top:10px">${[250,500].map(v=>`<button class="btn ghost sm" onclick="addWater(${v})">+ น้ำ ${v} ml</button>`).join('')}</div>
     ${nu.n?`<div class="an-block"><h3>โภชนาการ <span class="est">ค่าประมาณ ${nu.n}/${nu.total} มื้อ</span></h3><div class="facts" style="margin-top:0">${nutFacts(nu,p)}</div></div>`:''}
-    ${todo.length?`<p class="sub" style="margin:10px 0 0">ยังขาด: ${todo.join(', ')}</p>`:''}`;
+`;
   // report card
   const rep=db.reports[d];
   $('reportCard').innerHTML=rep?`<div class="phead"><h2>รายงานจาก AI</h2><button class="btn quiet sm" onclick="openFlow('daily',{date:'${d}'})">สร้างใหม่</button></div>${dailyHTML(rep,true)}<div class="row-end"><button class="btn quiet sm" onclick="viewReport('${d}')">อ่านรายงานเต็ม</button></div>`
@@ -1800,8 +1876,8 @@ function renderToday(){
 }
 function evHTML(l,all){
   const col=(TYPES[l.type]||['','#999'])[1];let inner='';
-  if(l.type==='glucose'){const s=gStatus(l.value,l.ctx||'random');inner=`<div class="gval num st-${s}">${l.value}</div><div><div class="kind">น้ำตาล ${esc(CTX[l.ctx]||'')}${l.meal?' · '+MEAL[l.meal]:''}</div><span class="pill ${s}">${STATUS_LABEL[s]}</span></div>`}
-  else if(l.type==='meal'){const after=all.filter(g=>g.type==='glucose'&&g.ctx==='after_meal'&&g.meal===l.meal);
+  if(l.type==='glucose'){const s=gStatus(l.value,l.ctx||'random');inner=`<div class="gval num st-${s}">${l.value}</div><div><div class="kind">น้ำตาล ${esc(CTX[l.ctx]||'')}${l.meal?' · '+MEAL[l.meal]:''}</div><span class="pill ${s}">${STATUS_LABEL[s]}</span>${l.afterEx?' <span class="tag">หลังออกกำลัง</span>':''}${l.outlier?' <span class="tag">คลาดเคลื่อน</span>':''}${l.ketWarn?' <span class="tag">เครื่องเตือนคีโตน</span>':''}</div>`}
+  else if(l.type==='meal'){const after=all.filter(g=>g.type==='glucose'&&!g.outlier&&g.ctx==='after_meal'&&g.meal===l.meal);
     inner=`<div class="kind">${MEAL[l.meal]||'อาหาร'}${l.carb?' · '+CARB[l.carb]:''}</div><div class="main-line">${esc(l.text)}</div>${(l.tags||[]).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}${nutLine(l.nutrition)}${after.map(g=>`<div class="link-note">หลังมื้อนี้วัดได้ <b class="st-${gStatus(g.value,'after_meal')}">${g.value}</b> mg/dL${g.time?' เวลา '+g.time:''}</div>`).join('')}`}
   else inner=`<div class="kind">${TYPES[l.type]?.[0]||''}</div><div class="main-line">${recSummary(l)}</div>`;
   return `<div class="ev ${l.type}"><div class="t num">${l.time||'—'}</div><span class="dot" style="background:${col}"></span><div class="body" tabindex="0" role="button" onclick="openEdit('${l.id}')" onkeydown="if(event.key==='Enter')openEdit('${l.id}')">${inner}</div></div>`;
